@@ -232,6 +232,7 @@ class TestDailyNewsPipeline(unittest.TestCase):
         config.pushplus_token = "pp-token"
         config.wecom_webhook_url = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=fake"
         config.serverchan_sendkey = "SCTfake"
+        config.dashboard_public_url = "https://example.github.io/daily-news-wechat/"
 
         now_local = datetime(2026, 12, 24, 8, 0, tzinfo=config.tz)
         brief = DailyBrief(
@@ -242,7 +243,7 @@ class TestDailyNewsPipeline(unittest.TestCase):
             categories=[
                 CategoryDigest(
                     "world",
-                    "大事件",
+                    "大事件·时政",
                     "🌍",
                     "#38bdf8",
                     "政经要闻",
@@ -267,6 +268,7 @@ class TestDailyNewsPipeline(unittest.TestCase):
                         ),
                     ],
                     2,
+                    priority=True,
                 )
             ],
         )
@@ -285,18 +287,21 @@ class TestDailyNewsPipeline(unittest.TestCase):
         self.assertIn("国内消息", md)
         self.assertIn("国际消息", md)
 
+        wecom_msgtypes: list[str] = []
+
         def _fake_post(url: str, payload: dict, timeout: int = 20) -> dict:
             if "pushplus" in url:
                 self.assertEqual(payload["template"], "html")
                 return {"code": 200, "data": "trace-1"}
             if "qyapi.weixin.qq.com" in url:
-                self.assertEqual(payload["msgtype"], "markdown")
+                wecom_msgtypes.append(payload["msgtype"])
                 return {"errcode": 0, "errmsg": "ok"}
             return {"code": 0, "message": "success"}
 
         with patch("src.notifier._post_json", side_effect=_fake_post):
             results = dispatch_wechat_notifications(brief, config)
 
+        self.assertEqual(wecom_msgtypes, ["template_card", "markdown"])
         self.assertEqual(len(results), 3)
         self.assertTrue(all(r.success for r in results))
 

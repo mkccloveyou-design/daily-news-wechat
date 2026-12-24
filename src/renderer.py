@@ -281,6 +281,165 @@ def render_wecom_markdown_chunks(
     return chunks
 
 
+def _select_top_highlights(
+    brief: DailyBrief,
+    top_n: int = 5,
+) -> list[tuple[CategoryDigest, NewsItem]]:
+    """
+    Pick up to `top_n` highest-signal headlines across priority sectors
+    (World/Politics, Finance, Tech, Military), balancing domestic and international.
+    """
+    priority_cats = [c for c in brief.categories if c.priority and c.items]
+    other_cats = [c for c in brief.categories if not c.priority and c.items]
+    ordered_cats = priority_cats + other_cats
+
+    selected: list[tuple[CategoryDigest, NewsItem]] = []
+    seen_links: set[str] = set()
+
+    # Round 1: pick 1 top domestic and 1 top international alternating across priority sectors
+    preferred_regions = [
+        REGION_DOMESTIC,
+        REGION_INTERNATIONAL,
+        REGION_DOMESTIC,
+        REGION_INTERNATIONAL,
+        REGION_INTERNATIONAL,
+    ]
+    for idx, cat in enumerate(ordered_cats):
+        if len(selected) >= top_n:
+            break
+        want_region = preferred_regions[idx % len(preferred_regions)]
+        candidate = next(
+            (it for it in cat.items if it.region == want_region and it.link not in seen_links),
+            None,
+        ) or next((it for it in cat.items if it.link not in seen_links), None)
+        if candidate is not None:
+            selected.append((cat, candidate))
+            seen_links.add(candidate.link)
+
+    # Round 2: if still fewer than top_n (e.g. 4 priority sectors -> fill 5th slot with top world/finance item)
+    if len(selected) < top_n:
+        for cat in ordered_cats:
+            for item in cat.items:
+                if len(selected) >= top_n:
+                    break
+                if item.link in seen_links:
+                    continue
+                selected.append((cat, item))
+                seen_links.add(item.link)
+            if len(selected) >= top_n:
+                break
+
+    return selected
+
+
+def build_wecom_cockpit_payloads(
+    brief: DailyBrief,
+    tz: ZoneInfo,
+    dashboard_public_url: str = "",
+    top_n: int = 5,
+) -> list[dict]:
+    """
+    Build the minimalist 2-card WeCom push:
+      1) Cockpit entry card (native template_card clickable straight to dashboard URL)
+      2) Top major events card (compact Markdown with only the top 5 headlines)
+    """
+    payloads: list[dict] = []
+    date_label = _format_local_date(brief)
+
+    focus_names = " · ".join(
+        c.name.split("·")[0] for c in brief.categories if c.priority
+    ) or "时政 · 财经 · 科技 · 军事"
+    other_names = " · ".join(
+        c.name.split("·")[0] for c in brief.categories if not c.priority
+    )
+
+    if dashboard_public_url:
+        horizontal_items = [
+            {"keyname": "重点板块", "value": focus_names},
+            {"keyname": "24H抓取池", "value": f"{brief.total_fetched} 条去重精选"},
+        ]
+        if other_names:
+            horizontal_items.insert(1, {"keyname": "延伸板块", "value": other_names})
+
+        payloads.append(
+            {
+                "msgtype": "template_card",
+                "template_card": {
+                    "card_type": "text_notice",
+                    "source": {
+                        "desc": f"每日要闻驾驶舱 · {date_label}",
+                        "desc_color": 1,
+                    },
+                    "main_title": {
+                        "title": "每日要闻驾驶舱已更新",
+                        "desc": "过去 24 小时国内外全中文要闻，点击打开完整看板",
+                    },
+                    "emphasis_content": {
+                        "title": f"{brief.total_items} 条",
+                        "desc": f"国内 {brief.domestic_count} 条 · 国际 {brief.international_count} 条 · {len(brief.categories)} 大板块",
+                    },
+                    "horizontal_content_list": horizontal_items[:6],
+                    "jump_list": [
+                        {
+                            "type": 1,
+                            "url": dashboard_public_url,
+                            "title": "打开完整每日要闻驾驶舱",
+                        }
+                    ],
+                    "card_action": {
+                        "type": 1,
+                        "url": dashboard_public_url,
+                    },
+                },
+            }
+        )
+    else:
+        payloads.append(
+            {
+                "msgtype": "markdown",
+                "markdown": {
+                    "content": (
+                        f"## 每日要闻驾驶舱｜{brief.date_str}\n"
+                        f'<font color="info">国内 {brief.domestic_count} 条 · 国际 {brief.international_count} 条 · {len(brief.categories)} 大板块</font>'
+                    )
+                },
+            }
+        )
+
+    highlights = _select_top_highlights(brief, top_n=top_n)
+    lines: list[str] = [f"### 🔥 今日最重要大事件｜{brief.date_str}", ""]
+    if not highlights:
+        lines.append("> 过去 24 小时暂无新增要闻。")
+    else:
+        for idx, (cat, item) in enumerate(highlights, start=1):
+            reg_label = "国内" if item.region == REGION_DOMESTIC else "国际"
+            cat_short = cat.name.split("·")[0]
+            lines.append(
+                f"**{idx}.** 【{reg_label}·{cat_short}】[{item.title}]({item.link}) "
+                f'<font color="comment">({item.source})</font>'
+            )
+
+    remaining = max(0, brief.total_items - len(highlights))
+    lines.append("")
+    if dashboard_public_url:
+        lines.append(
+            f'> <font color="comment">其余 {remaining} 条及详细摘要请</font>'
+            f"[打开每日要闻驾驶舱 ↗]({dashboard_public_url})"
+        )
+    else:
+        lines.append(
+            f'> <font color="comment">其余 {remaining} 条要闻请查看每日要闻驾驶舱</font>'
+        )
+
+    payloads.append(
+        {
+            "msgtype": "markdown",
+            "markdown": {"content": "\n".join(lines)},
+        }
+    )
+    return payloads
+
+
 def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
     """
     Render an integrated, minimalist cockpit dashboard HTML page.

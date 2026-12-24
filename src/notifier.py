@@ -13,9 +13,9 @@ from .config import AppConfig
 from .models import DailyBrief
 from .renderer import (
     build_push_title,
+    build_wecom_cockpit_payloads,
     render_serverchan_markdown,
     render_wechat_html,
-    render_wecom_markdown_chunks,
 )
 
 logger = logging.getLogger(__name__)
@@ -67,31 +67,27 @@ def send_pushplus(
         return PushResult("pushplus", False, f"请求失败：{exc}")
 
 
-def send_wecom(webhook_url: str, markdown_chunks: list[str]) -> PushResult:
+def send_wecom(webhook_url: str, payloads: list[dict]) -> PushResult:
     sent_count = 0
-    for idx, chunk in enumerate(markdown_chunks, start=1):
-        payload = {
-            "msgtype": "markdown",
-            "markdown": {"content": chunk},
-        }
+    for idx, payload in enumerate(payloads, start=1):
         try:
             res = _post_json(webhook_url, payload)
             if res.get("errcode") != 0:
                 return PushResult(
                     "wecom",
                     False,
-                    f"第 {idx}/{len(markdown_chunks)} 条推送失败：{res}",
+                    f"第 {idx}/{len(payloads)} 张卡片推送失败：{res}",
                 )
             sent_count += 1
-            if idx < len(markdown_chunks):
+            if idx < len(payloads):
                 time.sleep(0.4)
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
             return PushResult(
                 "wecom",
                 False,
-                f"第 {idx}/{len(markdown_chunks)} 条请求异常：{exc}",
+                f"第 {idx}/{len(payloads)} 张卡片请求异常：{exc}",
             )
-    return PushResult("wecom", True, f"企业微信推送成功（共 {sent_count} 条消息）")
+    return PushResult("wecom", True, f"企业微信推送成功（共 {sent_count} 张精简卡片）")
 
 
 def _resolve_serverchan_url(sendkey: str) -> str:
@@ -140,10 +136,10 @@ def dispatch_wechat_notifications(
         )
 
     if config.wecom_webhook_url and _enabled("wecom"):
-        chunks = render_wecom_markdown_chunks(
-            brief, config.tz, config.dashboard_public_url
+        payloads = build_wecom_cockpit_payloads(
+            brief, config.tz, config.dashboard_public_url, top_n=5
         )
-        results.append(send_wecom(config.wecom_webhook_url, chunks))
+        results.append(send_wecom(config.wecom_webhook_url, payloads))
 
     if config.serverchan_sendkey and _enabled("serverchan"):
         md_body = render_serverchan_markdown(
