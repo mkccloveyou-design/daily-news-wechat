@@ -158,6 +158,9 @@ def parse_feed_xml(
         link = _extract_link(entry)
         if not title or not link:
             continue
+        low_title = title.lower()
+        if any(kw in low_title for kw in ("is hiring", "we're hiring", "正在招聘", "诚聘")):
+            continue
 
         raw_date = _find_child_text(
             entry, ("pubdate", "published", "updated", "date", "created", "issued")

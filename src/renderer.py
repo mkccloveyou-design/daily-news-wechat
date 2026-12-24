@@ -339,12 +339,17 @@ def build_wecom_cockpit_payloads(
     top_n: int = 5,
 ) -> list[dict]:
     """
-    Build the minimalist 2-card WeCom push:
-      1) Cockpit entry card (native template_card clickable straight to dashboard URL)
-      2) Top major events card (compact Markdown with only the top 5 headlines)
+    Build ONE single unified WeCom executive cockpit board message combining:
+      - Cockpit header + 24H telemetry (domestic/international/7 sectors)
+      - Top 5 major Chinese headlines (with direct source links)
+      - Prominent cache-busted link to open the full interactive cockpit dashboard
     """
-    payloads: list[dict] = []
     date_label = _format_local_date(brief)
+    version_tag = brief.generated_at.strftime("%Y%m%d%H%M")
+    live_url = ""
+    if dashboard_public_url:
+        sep = "&" if "?" in dashboard_public_url else "?"
+        live_url = f"{dashboard_public_url}{sep}v={version_tag}"
 
     focus_names = " · ".join(
         c.name.split("·")[0] for c in brief.categories if c.priority
@@ -353,61 +358,17 @@ def build_wecom_cockpit_payloads(
         c.name.split("·")[0] for c in brief.categories if not c.priority
     )
 
-    if dashboard_public_url:
-        horizontal_items = [
-            {"keyname": "重点板块", "value": focus_names},
-            {"keyname": "24H抓取池", "value": f"{brief.total_fetched} 条去重精选"},
-        ]
-        if other_names:
-            horizontal_items.insert(1, {"keyname": "延伸板块", "value": other_names})
-
-        payloads.append(
-            {
-                "msgtype": "template_card",
-                "template_card": {
-                    "card_type": "text_notice",
-                    "source": {
-                        "desc": f"每日要闻驾驶舱 · {date_label}",
-                        "desc_color": 1,
-                    },
-                    "main_title": {
-                        "title": "每日要闻驾驶舱已更新",
-                        "desc": "过去 24 小时国内外全中文要闻，点击打开完整看板",
-                    },
-                    "emphasis_content": {
-                        "title": f"{brief.total_items} 条",
-                        "desc": f"国内 {brief.domestic_count} 条 · 国际 {brief.international_count} 条 · {len(brief.categories)} 大板块",
-                    },
-                    "horizontal_content_list": horizontal_items[:6],
-                    "jump_list": [
-                        {
-                            "type": 1,
-                            "url": dashboard_public_url,
-                            "title": "打开完整每日要闻驾驶舱",
-                        }
-                    ],
-                    "card_action": {
-                        "type": 1,
-                        "url": dashboard_public_url,
-                    },
-                },
-            }
-        )
-    else:
-        payloads.append(
-            {
-                "msgtype": "markdown",
-                "markdown": {
-                    "content": (
-                        f"## 每日要闻驾驶舱｜{brief.date_str}\n"
-                        f'<font color="info">国内 {brief.domestic_count} 条 · 国际 {brief.international_count} 条 · {len(brief.categories)} 大板块</font>'
-                    )
-                },
-            }
-        )
+    lines: list[str] = [
+        f"## 📰 每日要闻驾驶舱｜{date_label}",
+        f'> <font color="info">24小时概览：</font>国内 **{brief.domestic_count}** 条 ｜ 国际 **{brief.international_count}** 条 ｜ 共 **{len(brief.categories)}** 大板块（{brief.total_fetched} 条去重）',
+        f'> <font color="comment">重点：{focus_names}'
+        + (f" ｜ 延伸：{other_names}" if other_names else "")
+        + "</font>",
+        "",
+        "### 🔥 今日最重要大事件",
+    ]
 
     highlights = _select_top_highlights(brief, top_n=top_n)
-    lines: list[str] = [f"### 🔥 今日最重要大事件｜{brief.date_str}", ""]
     if not highlights:
         lines.append("> 过去 24 小时暂无新增要闻。")
     else:
@@ -416,28 +377,29 @@ def build_wecom_cockpit_payloads(
             cat_short = cat.name.split("·")[0]
             lines.append(
                 f"**{idx}.** 【{reg_label}·{cat_short}】[{item.title}]({item.link}) "
-                f'<font color="comment">({item.source})</font>'
+                f'<font color="comment">{item.source}</font>'
             )
 
     remaining = max(0, brief.total_items - len(highlights))
     lines.append("")
-    if dashboard_public_url:
+    if live_url:
         lines.append(
-            f'> <font color="comment">其余 {remaining} 条及详细摘要请</font>'
-            f"[打开每日要闻驾驶舱 ↗]({dashboard_public_url})"
+            f"🚀 **[点击打开完整每日要闻驾驶舱（全部 {brief.total_items} 条） ↗]({live_url})**"
+        )
+        lines.append(
+            f'<font color="comment">其余 {remaining} 条要闻与详细摘要已同步至上方驾驶舱，全中文展示</font>'
         )
     else:
         lines.append(
-            f'> <font color="comment">其余 {remaining} 条要闻请查看每日要闻驾驶舱</font>'
+            f'<font color="comment">其余 {remaining} 条要闻请查看每日要闻驾驶舱</font>'
         )
 
-    payloads.append(
+    return [
         {
             "msgtype": "markdown",
             "markdown": {"content": "\n".join(lines)},
         }
-    )
-    return payloads
+    ]
 
 
 def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
@@ -466,7 +428,7 @@ def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
 
     wings_html: list[str] = []
     for region_id, flag, region_label, pairs in _grouped_regions(brief):
-        region_tag = "CN · DOMESTIC" if region_id == REGION_DOMESTIC else "GLOBAL · INTL"
+        region_tag = "国内频道" if region_id == REGION_DOMESTIC else "国际频道"
         region_color = "#f43f5e" if region_id == REGION_DOMESTIC else "#38bdf8"
 
         rows: list[str] = []
@@ -520,13 +482,16 @@ def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
             f'</section>'
         )
 
-    mode_label = f"AI 编译 · {_esc(brief.model_name)}" if brief.used_llm else "自动汉化 · 免 Key 模式"
+    mode_label = f"AI 编译 · {_esc(brief.model_name)}" if brief.used_llm else "全中文自动同步"
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>每日要闻驾驶舱 · {_esc(brief.date_str)}</title>
   <style>
     :root {{
@@ -958,8 +923,8 @@ def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
       </main>
 
       <footer class="statusbar">
-        <span>MODE: {mode_label}</span>
-        <span>SYNC: {brief.generated_at.strftime("%Y-%m-%d %H:%M:%S")} · 每日 08:00 微信自动推送</span>
+        <span>模式：{mode_label}</span>
+        <span>更新：{brief.generated_at.strftime("%Y-%m-%d %H:%M:%S")} · 每日 08:00 自动推送</span>
       </footer>
     </div>
   </div>

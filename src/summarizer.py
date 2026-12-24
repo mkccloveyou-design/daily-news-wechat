@@ -80,7 +80,8 @@ def _fallback_brief(
             display_source = item.source
             # Google News RSS titles often end with " - 媒体名" or " - https://..."
             if " - " in display_title and (
-                display_source.startswith("国内") or "news.google.com" in item.link
+                display_source.startswith(("国内", "国际"))
+                or "news.google.com" in item.link
             ):
                 parts = display_title.rsplit(" - ", 1)
                 suffix = parts[1].strip()

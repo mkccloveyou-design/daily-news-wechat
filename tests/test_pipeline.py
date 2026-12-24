@@ -301,7 +301,7 @@ class TestDailyNewsPipeline(unittest.TestCase):
         with patch("src.notifier._post_json", side_effect=_fake_post):
             results = dispatch_wechat_notifications(brief, config)
 
-        self.assertEqual(wecom_msgtypes, ["template_card", "markdown"])
+        self.assertEqual(wecom_msgtypes, ["markdown"])
         self.assertEqual(len(results), 3)
         self.assertTrue(all(r.success for r in results))
 

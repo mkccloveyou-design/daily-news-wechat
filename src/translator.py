@@ -79,7 +79,24 @@ def translate_to_zh_cn(text: str, timeout: int = 8) -> str:
             _CACHE[cleaned] = translated
             return translated
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError, IndexError, TypeError) as exc:
-        logger.debug("Auto-translation skipped for '%s...': %s", cleaned[:24], exc)
+        logger.debug("Primary auto-translation skipped for '%s...': %s", cleaned[:24], exc)
+
+    # Secondary fallback: MyMemory public translation API (for English -> Simplified Chinese)
+    if not is_mostly_chinese(cleaned):
+        try:
+            mm_params = urllib.parse.urlencode({"q": cleaned[:480], "langpair": "en|zh-CN"})
+            mm_req = urllib.request.Request(
+                f"https://api.mymemory.translated.net/get?{mm_params}",
+                headers={"User-Agent": "Mozilla/5.0 (compatible; DailyNewsWeChatBot/1.0)"},
+            )
+            with urllib.request.urlopen(mm_req, timeout=timeout, context=ctx) as resp:
+                mm_data = json.loads(resp.read().decode("utf-8"))
+            translated = str(mm_data.get("responseData", {}).get("translatedText") or "").strip()
+            if translated and is_mostly_chinese(translated):
+                _CACHE[cleaned] = translated
+                return translated
+        except Exception as exc:
+            logger.debug("Fallback auto-translation skipped: %s", exc)
     return cleaned
 
 
