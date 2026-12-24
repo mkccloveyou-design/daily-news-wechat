@@ -205,7 +205,7 @@
       "id": "military",
       "name": "军事·防务",
       "emoji": "🛡️",
-      "accent_color": "#a78bfa",
+      "accent_color": "#8899ad",
       "priority": true,
       "max_items": 4,
       "description": "国防军工、地缘安全、热点冲突与战略态势",

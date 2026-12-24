@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 from zoneinfo import ZoneInfo
 
 from .models import (
@@ -404,594 +405,1404 @@ def build_wecom_cockpit_payloads(
 
 def render_standalone_dashboard_html(brief: DailyBrief, tz: ZoneInfo) -> str:
     """
-    Render an integrated, minimalist cockpit dashboard HTML page.
-    Unified dark obsidian command-center shell, split cleanly into Domestic (国内消息)
-    and International (国际消息), with all titles displayed in Simplified Chinese.
+    Render a mobile-first executive luxury cockpit dashboard.
+    Obsidian Titanium & Warm Champagne Gold (plus 1-tap Morning Ivory light mode),
+    sticky frosted-glass navigation, single-row swipeable sector chips,
+    thumb-friendly Domestic/International switching on mobile, dual-wing split on desktop,
+    and an iOS-style bottom-sheet reader drawer.
     """
-    date_label = _format_local_date(brief)
-    time_label = brief.generated_at.strftime("%H:%M")
+    dt = brief.generated_at
+    weekday = _WEEKDAYS_ZH[dt.weekday()]
+    short_date = f"{dt.month}月{dt.day}日 {weekday}"
+    time_label = dt.strftime("%H:%M")
 
     has_priority = any(cat.priority for cat in brief.categories)
-    cat_pills: list[str] = [
-        '<button class="cat-btn active" data-cat="all">全部板块</button>'
+    cat_chips: list[str] = [
+        '<button class="chip active" data-cat="all" type="button">全部</button>'
     ]
     if has_priority:
-        cat_pills.append(
-            '<button class="cat-btn" data-cat="priority">★ 重点板块</button>'
+        cat_chips.append(
+            '<button class="chip chip-priority" data-cat="priority" type="button">'
+            '<span class="chip-star">★</span>重点</button>'
         )
     for cat in brief.categories:
-        cat_pills.append(
-            f'<button class="cat-btn" data-cat="{_esc(cat.id)}">'
-            f'<span class="dot" style="background:{_esc(cat.accent_color)}"></span>'
-            f'{_esc(cat.name)} <span class="num">{len(cat.items)}</span></button>'
+        short_name = cat.name.split("·")[0]
+        cat_chips.append(
+            f'<button class="chip" data-cat="{_esc(cat.id)}" type="button">'
+            f'<span class="chip-dot" style="background:{_esc(cat.accent_color)}"></span>'
+            f'{_esc(short_name)}</button>'
         )
 
+    reader_items: dict[str, dict[str, str]] = {}
     wings_html: list[str] = []
-    for region_id, flag, region_label, pairs in _grouped_regions(brief):
-        region_tag = "国内频道" if region_id == REGION_DOMESTIC else "国际频道"
-        region_color = "#f43f5e" if region_id == REGION_DOMESTIC else "#38bdf8"
+    item_seq = 0
+
+    for region_id, _, region_label, pairs in _grouped_regions(brief):
+        region_sub = "国内频道" if region_id == REGION_DOMESTIC else "国际频道"
+        region_var = "var(--cn)" if region_id == REGION_DOMESTIC else "var(--intl)"
 
         rows: list[str] = []
         if not pairs:
-            rows.append('<div class="empty-row">过去 24 小时暂无新增要闻</div>')
+            rows.append('<div class="empty-state">过去 24 小时暂无新增要闻</div>')
         else:
             for idx, (cat, item) in enumerate(pairs, start=1):
+                item_seq += 1
+                item_key = f"n{item_seq}"
+                local_dt = _format_item_datetime(item, tz)
+                local_hm = _format_item_time(item, tz)
+                reader_items[item_key] = {
+                    "id": item_key,
+                    "title": item.title,
+                    "summary": item.summary,
+                    "impact": item.impact,
+                    "source": item.source,
+                    "time": local_dt,
+                    "link": item.link,
+                    "catName": cat.name,
+                    "catColor": cat.accent_color,
+                    "regionLabel": region_label,
+                    "region": region_id,
+                }
                 search_blob = _esc(
                     f"{item.title} {item.summary} {item.impact} {item.source} {cat.name}".lower()
                 )
                 impact_html = (
-                    f'<div class="impact-line"><span>▸</span>{_esc(item.impact)}</div>'
+                    f'<div class="impact-pill"><span class="impact-dot"></span>{_esc(item.impact)}</div>'
                     if item.impact
                     else ""
                 )
+                priority_mark = (
+                    '<span class="focus-mark" title="重点板块">重点</span>'
+                    if cat.priority
+                    else ""
+                )
                 rows.append(
-                    f'<article class="feed-row" data-cat="{_esc(cat.id)}" '
+                    f'<article class="story" tabindex="0" role="button" '
+                    f'data-id="{item_key}" data-cat="{_esc(cat.id)}" '
                     f'data-priority="{"1" if cat.priority else "0"}" '
                     f'data-region="{_esc(region_id)}" data-search="{search_blob}">'
-                    f'<div class="row-index">{idx:02d}</div>'
-                    f'<div class="row-main">'
-                    f'<div class="row-meta">'
-                    f'<span class="cat-chip" style="color:{_esc(cat.accent_color)};'
-                    f'border-color:{_esc(cat.accent_color)}33;background:{_esc(cat.accent_color)}12">'
+                    f'<div class="story-eyebrow">'
+                    f'<span class="story-cat">'
+                    f'<span class="story-dot" style="background:{_esc(cat.accent_color)}"></span>'
                     f'{_esc(cat.name)}</span>'
-                    f'<span class="source">{_esc(item.source)}</span>'
-                    f'<span class="time">{_format_item_time(item, tz)}</span>'
+                    f'{priority_mark}'
+                    f'<span class="story-sep">·</span>'
+                    f'<span class="story-source">{_esc(item.source)}</span>'
+                    f'<span class="story-time">{local_hm}</span>'
                     f'</div>'
-                    f'<h3 class="row-title">'
-                    f'<a href="{_esc(item.link)}" target="_blank" rel="noopener noreferrer">'
-                    f'{_esc(item.title)}</a></h3>'
-                    f'<p class="row-summary">{_esc(item.summary)}</p>'
+                    f'<h3 class="story-title">{_esc(item.title)}</h3>'
+                    f'<p class="story-summary">{_esc(item.summary)}</p>'
                     f'{impact_html}'
-                    f'</div>'
-                    f'<a class="row-arrow" href="{_esc(item.link)}" target="_blank" '
-                    f'rel="noopener noreferrer" aria-label="打开原文">↗</a>'
                     f'</article>'
                 )
 
         wings_html.append(
             f'<section class="wing" data-region="{_esc(region_id)}">'
             f'<div class="wing-head">'
-            f'<div class="wing-title-wrap">'
-            f'<span class="wing-bar" style="background:{region_color}"></span>'
-            f'<h2>{flag} {region_label}</h2>'
-            f'<span class="wing-code">{region_tag}</span>'
+            f'<div class="wing-title-group">'
+            f'<span class="wing-indicator" style="background:{region_var}"></span>'
+            f'<h2>{_esc(region_label)}</h2>'
+            f'<span class="wing-sub">{region_sub}</span>'
             f'</div>'
-            f'<span class="wing-count" data-wing-count="{_esc(region_id)}">{len(pairs)}</span>'
+            f'<span class="wing-badge" data-wing-count="{_esc(region_id)}">{len(pairs)}</span>'
             f'</div>'
-            f'<div class="feed-list">{"".join(rows)}</div>'
+            f'<div class="story-list">{"".join(rows)}</div>'
             f'</section>'
         )
 
-    mode_label = f"AI 编译 · {_esc(brief.model_name)}" if brief.used_llm else "全中文自动同步"
+    reader_json = json.dumps(reader_items, ensure_ascii=False).replace("</", "<\\/")
+    mode_label = f"AI 主编 · {_esc(brief.model_name)}" if brief.used_llm else "全中文自动同步"
+    meta_desc = _esc(
+        f"每日要闻驾驶舱 {brief.date_str}：国内 {brief.domestic_count} 条、国际 {brief.international_count} 条，覆盖 {len(brief.categories)} 大板块全中文要闻。"
+    )
 
     return f"""<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="{meta_desc}" />
+  <meta name="theme-color" content="#080a0f" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
   <title>每日要闻驾驶舱 · {_esc(brief.date_str)}</title>
   <style>
     :root {{
-      --bg: #070b12;
-      --shell: #0c121e;
-      --panel: #101827;
-      --hover: #152033;
-      --line: rgba(148, 163, 184, 0.14);
-      --line-strong: rgba(148, 163, 184, 0.24);
-      --ink: #f1f5f9;
-      --ink-soft: #94a3b8;
-      --ink-dim: #64748b;
-      --accent: #38bdf8;
+      --bg: #080a0f;
+      --bg-atmosphere: radial-gradient(120% 48% at 50% -6%, rgba(217, 164, 65, 0.11), rgba(76, 134, 184, 0.04) 46%, transparent 74%);
+      --surface: #10131b;
+      --surface-2: #161b26;
+      --surface-hover: #1a202d;
+      --glass: rgba(11, 14, 20, 0.82);
+      --sheet: #121620;
+      --hairline: rgba(255, 255, 255, 0.075);
+      --hairline-2: rgba(255, 255, 255, 0.14);
+      --specular: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      --ink: #f3f4f6;
+      --ink-2: #a0a7b4;
+      --ink-3: #687080;
+      --gold: #d9a441;
+      --gold-ink: #120e06;
+      --gold-soft: rgba(217, 164, 65, 0.13);
+      --cn: #df6b73;
+      --intl: #5ea3d0;
+      --shadow-shell: 0 28px 70px rgba(0, 0, 0, 0.55);
+      --shadow-sheet: 0 -16px 48px rgba(0, 0, 0, 0.65);
+      --backdrop: rgba(4, 6, 10, 0.72);
     }}
-    * {{ box-sizing: border-box; }}
+
+    [data-theme="light"] {{
+      --bg: #f4f2ec;
+      --bg-atmosphere: radial-gradient(120% 45% at 50% -6%, rgba(176, 125, 36, 0.09), transparent 70%);
+      --surface: #ffffff;
+      --surface-2: #f6f4ee;
+      --surface-hover: #f9f7f2;
+      --glass: rgba(244, 242, 236, 0.86);
+      --sheet: #ffffff;
+      --hairline: rgba(20, 23, 30, 0.08);
+      --hairline-2: rgba(20, 23, 30, 0.16);
+      --specular: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --ink: #15171c;
+      --ink-2: #525866;
+      --ink-3: #838a98;
+      --gold: #a87416;
+      --gold-ink: #ffffff;
+      --gold-soft: rgba(168, 116, 22, 0.11);
+      --cn: #c4434d;
+      --intl: #236ca1;
+      --shadow-shell: 0 18px 46px rgba(20, 23, 30, 0.08);
+      --shadow-sheet: 0 -12px 40px rgba(20, 23, 30, 0.16);
+      --backdrop: rgba(15, 18, 25, 0.44);
+    }}
+
+    * {{
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }}
+
     html, body {{
       margin: 0;
       padding: 0;
-      background: var(--bg);
+      min-height: 100%;
+      background-color: var(--bg);
+      background-image: var(--bg-atmosphere);
+      background-attachment: fixed;
       color: var(--ink);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", "Inter", sans-serif;
+      font-family: "PingFang SC", "Hiragino Sans GB", "HarmonyOS Sans SC", "MiSans", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+      overflow-x: hidden;
     }}
-    .page {{
-      max-width: 1380px;
+
+    /* Layout Container */
+    .app {{
+      max-width: 1320px;
       margin: 0 auto;
-      padding: 16px;
+      padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
     }}
-    .cockpit {{
-      background: var(--shell);
-      border: 1px solid var(--line);
-      border-radius: 14px;
-      overflow: hidden;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+
+    /* Sticky Frosted-Glass Command Bar */
+    .topbar {{
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--glass);
+      backdrop-filter: blur(22px) saturate(165%);
+      -webkit-backdrop-filter: blur(22px) saturate(165%);
+      border-bottom: 1px solid var(--hairline);
+      padding-top: env(safe-area-inset-top, 0px);
     }}
-    /* Top HUD Telemetry Bar */
-    .hud {{
+
+    .topbar-inner {{
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 10px 16px 10px;
+    }}
+
+    .nav-row {{
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px 20px;
-      padding: 14px 20px;
-      background: linear-gradient(180deg, #0f172a 0%, #0c121e 100%);
-      border-bottom: 1px solid var(--line);
+      gap: 12px;
+      min-height: 36px;
     }}
+
     .brand {{
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       min-width: 0;
     }}
-    .pulse {{
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      background: #22c55e;
-      box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.18);
+
+    .brand-mark {{
+      width: 3px;
+      height: 18px;
+      border-radius: 3px;
+      background: var(--gold);
       flex-shrink: 0;
     }}
+
+    .brand-text {{
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      min-width: 0;
+    }}
+
     .brand h1 {{
       margin: 0;
       font-size: 17px;
       font-weight: 700;
-      letter-spacing: 0.3px;
+      letter-spacing: -0.01em;
       white-space: nowrap;
     }}
-    .brand-sub {{
+
+    .brand-date {{
       font-size: 12px;
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }}
-    .metrics {{
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      flex-wrap: wrap;
-    }}
-    .metric {{
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-    }}
-    .metric-label {{
-      font-size: 11.5px;
-      color: var(--ink-dim);
-    }}
-    .metric-val {{
-      font-size: 15px;
-      font-weight: 700;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink);
-    }}
-    .metric-val.cn {{ color: #fb7185; }}
-    .metric-val.intl {{ color: #38bdf8; }}
-    .metric-divider {{
-      width: 1px;
-      height: 16px;
-      background: var(--line);
-    }}
 
-    /* Brief Strip */
-    .brief-strip {{
+    .nav-actions {{
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 10px 20px;
-      background: rgba(56, 189, 248, 0.04);
-      border-bottom: 1px solid var(--line);
-      font-size: 13px;
-      color: #cbd5e1;
-      line-height: 1.5;
-    }}
-    .brief-tag {{
+      gap: 8px;
       flex-shrink: 0;
-      font-size: 11px;
-      font-weight: 700;
-      letter-spacing: 0.5px;
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.3);
-      background: rgba(56, 189, 248, 0.1);
-      padding: 2px 7px;
-      border-radius: 4px;
     }}
 
-    /* Integrated Control Rail */
-    .controls {{
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px 14px;
-      padding: 10px 20px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--line);
-    }}
-    .control-group {{
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }}
-    .seg {{
+    .icon-btn {{
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline);
+      background: var(--surface);
+      box-shadow: var(--specular);
+      color: var(--ink-2);
       display: inline-flex;
-      background: var(--bg);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      padding: 2px;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
     }}
+
+    .icon-btn:hover {{
+      color: var(--ink);
+      border-color: var(--hairline-2);
+    }}
+
+    .icon-btn:active {{
+      transform: scale(0.95);
+    }}
+
+    .icon-btn.active {{
+      color: var(--gold);
+      border-color: rgba(217, 164, 65, 0.35);
+      background: var(--gold-soft);
+    }}
+
+    .icon-btn svg {{
+      width: 16px;
+      height: 16px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }}
+
+    /* Collapsible Search Drawer */
+    .search-drawer {{
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }}
+
+    .search-drawer.open {{
+      grid-template-rows: 1fr;
+    }}
+
+    .search-drawer-inner {{
+      overflow: hidden;
+    }}
+
+    .search-wrap {{
+      position: relative;
+      padding-top: 10px;
+    }}
+
+    .search-input {{
+      width: 100%;
+      height: 38px;
+      padding: 0 36px 0 14px;
+      border-radius: 10px;
+      border: 1px solid var(--hairline-2);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }}
+
+    .search-input::placeholder {{
+      color: var(--ink-3);
+    }}
+
+    .search-input:focus {{
+      border-color: var(--gold);
+    }}
+
+    .search-clear {{
+      position: absolute;
+      right: 6px;
+      top: 15px;
+      width: 28px;
+      height: 28px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-3);
+      font-size: 16px;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border-radius: 6px;
+    }}
+
+    .search-clear.visible {{
+      display: inline-flex;
+    }}
+
+    /* Region Segmented Control */
+    .control-bar {{
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      margin-top: 10px;
+    }}
+
+    .segmented {{
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      box-shadow: var(--specular);
+      gap: 3px;
+    }}
+
     .seg-btn {{
       border: 0;
       background: transparent;
-      color: var(--ink-soft);
-      font-size: 12.5px;
+      color: var(--ink-2);
+      font-size: 13.5px;
       font-weight: 600;
-      padding: 5px 11px;
-      border-radius: 6px;
+      height: 34px;
+      border-radius: 8px;
       cursor: pointer;
-      transition: all 0.15s ease;
-    }}
-    .seg-btn:hover {{ color: var(--ink); }}
-    .seg-btn.active {{
-      background: #1e293b;
-      color: #fff;
-    }}
-    .cat-btn {{
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 6px;
-      border: 1px solid var(--line);
-      background: transparent;
-      color: var(--ink-soft);
-      font-size: 12.5px;
-      font-weight: 500;
-      padding: 5px 11px;
-      border-radius: 7px;
-      cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
     }}
-    .cat-btn:hover {{ border-color: var(--line-strong); color: var(--ink); }}
-    .cat-btn.active {{
-      background: rgba(241, 245, 249, 0.1);
-      border-color: rgba(241, 245, 249, 0.3);
-      color: #fff;
+
+    .seg-btn.desktop-only {{
+      display: none;
     }}
-    .cat-btn .dot {{
+
+    .seg-btn.active {{
+      background: var(--surface-2);
+      color: var(--ink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18), var(--specular);
+    }}
+
+    [data-theme="light"] .seg-btn.active {{
+      background: #ffffff;
+      box-shadow: 0 2px 8px rgba(20, 23, 30, 0.08);
+    }}
+
+    .seg-dot {{
       width: 6px;
       height: 6px;
       border-radius: 50%;
     }}
-    .cat-btn .num {{
-      font-size: 11px;
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }}
-    .search-box {{
-      background: var(--bg);
-      border: 1px solid var(--line);
-      color: var(--ink);
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 12.5px;
-      min-width: 210px;
-      outline: none;
-    }}
-    .search-box::placeholder {{ color: var(--ink-dim); }}
-    .search-box:focus {{ border-color: var(--accent); }}
 
-    /* Unified Two-Wing Split Pane */
+    .seg-count {{
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }}
+
+    .seg-btn.active .seg-count {{
+      color: var(--gold);
+    }}
+
+    /* Single-Row Horizontal Swipeable Sector Rail */
+    .chip-rail-wrap {{
+      position: relative;
+      margin: 0 -16px;
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 26px), transparent 100%);
+    }}
+
+    .chip-rail {{
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 7px;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding: 1px 16px 2px;
+      scroll-snap-type: x proximity;
+    }}
+
+    .chip-rail::-webkit-scrollbar {{
+      display: none;
+    }}
+
+    .chip {{
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }}
+
+    .chip:hover {{
+      color: var(--ink);
+      border-color: var(--hairline-2);
+    }}
+
+    .chip.active {{
+      background: var(--gold);
+      border-color: var(--gold);
+      color: var(--gold-ink);
+      font-weight: 600;
+    }}
+
+    .chip-dot {{
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }}
+
+    .chip.active .chip-dot {{
+      background: var(--gold-ink) !important;
+    }}
+
+    .chip-star {{
+      font-size: 11px;
+      color: var(--gold);
+    }}
+
+    .chip.active .chip-star {{
+      color: var(--gold-ink);
+    }}
+
+    /* Scrollable Telemetry Overview (Scrolls Away Cleanly on Mobile) */
+    .telemetry {{
+      padding: 14px 16px 6px;
+    }}
+
+    .telemetry-card {{
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 14px;
+      padding: 13px 15px;
+      box-shadow: var(--specular);
+    }}
+
+    .kpi-row {{
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--hairline);
+    }}
+
+    .kpi {{
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }}
+
+    .kpi-val {{
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }}
+
+    .kpi-val.cn {{ color: var(--cn); }}
+    .kpi-val.intl {{ color: var(--intl); }}
+
+    .kpi-label {{
+      font-size: 11px;
+      color: var(--ink-3);
+    }}
+
+    .brief-note {{
+      margin: 10px 0 0;
+      font-size: 12.5px;
+      line-height: 1.6;
+      color: var(--ink-2);
+    }}
+
+    /* Cockpit Wings */
+    .board-shell {{
+      padding: 8px 16px 0;
+    }}
+
     .wings {{
       display: grid;
-      grid-template-columns: 1fr 1fr;
-    }}
-    .wings.single {{
       grid-template-columns: 1fr;
+      gap: 14px;
     }}
+
     .wing {{
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: var(--specular);
       min-width: 0;
     }}
-    .wing + .wing {{
-      border-left: 1px solid var(--line);
-    }}
+
     .wing.hidden {{
       display: none;
     }}
-    .wings.single .wing + .wing {{
-      border-left: 0;
-    }}
+
     .wing-head {{
-      display: flex;
+      display: none;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 20px;
-      background: rgba(15, 23, 42, 0.55);
-      border-bottom: 1px solid var(--line);
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--hairline);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.02) 0%, transparent 100%);
     }}
-    .wing-title-wrap {{
+
+    .wing-title-group {{
       display: flex;
       align-items: center;
       gap: 9px;
     }}
-    .wing-bar {{
+
+    .wing-indicator {{
       width: 3px;
       height: 15px;
-      border-radius: 2px;
+      border-radius: 3px;
     }}
+
     .wing-head h2 {{
       margin: 0;
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 700;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.01em;
     }}
-    .wing-code {{
-      font-size: 10.5px;
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.6px;
+
+    .wing-sub {{
+      font-size: 11.5px;
+      color: var(--ink-3);
     }}
-    .wing-count {{
+
+    .wing-badge {{
       font-size: 12px;
-      font-weight: 700;
-      color: var(--ink-soft);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: rgba(148, 163, 184, 0.1);
-      padding: 2px 8px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-2);
+      background: var(--surface-2);
+      border: 1px solid var(--hairline);
+      padding: 2px 9px;
       border-radius: 999px;
     }}
 
-    /* Sleek Cockpit Ticker Rows */
-    .feed-list {{
+    /* Editorial News Stories */
+    .story-list {{
       display: flex;
       flex-direction: column;
     }}
-    .feed-row {{
-      display: grid;
-      grid-template-columns: 26px minmax(0, 1fr) 22px;
-      gap: 10px;
-      align-items: start;
-      padding: 13px 20px;
-      border-bottom: 1px solid var(--line);
-      transition: background 0.12s ease;
+
+    .story {{
+      padding: 16px 16px 15px;
+      border-bottom: 1px solid var(--hairline);
+      cursor: pointer;
+      transition: background 0.14s ease;
+      outline: none;
     }}
-    .feed-row:last-child {{ border-bottom: 0; }}
-    .feed-row:hover {{ background: var(--hover); }}
-    .feed-row.hidden {{ display: none; }}
-    .row-index {{
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      padding-top: 2px;
+
+    .story:last-child {{
+      border-bottom: 0;
     }}
-    .row-main {{ min-width: 0; }}
-    .row-meta {{
+
+    .story:hover, .story:focus-visible {{
+      background: var(--surface-hover);
+    }}
+
+    .story:active {{
+      background: var(--surface-2);
+    }}
+
+    .story.hidden {{
+      display: none;
+    }}
+
+    .story-eyebrow {{
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-bottom: 5px;
-      font-size: 11.5px;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-3);
+      margin-bottom: 7px;
+      min-width: 0;
     }}
-    .cat-chip {{
-      font-size: 11px;
+
+    .story-cat {{
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       font-weight: 600;
+      color: var(--ink-2);
+      flex-shrink: 0;
+    }}
+
+    .story-dot {{
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+    }}
+
+    .focus-mark {{
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--gold);
+      background: var(--gold-soft);
       padding: 1px 6px;
       border-radius: 4px;
-      border: 1px solid transparent;
-      line-height: 1.4;
+      flex-shrink: 0;
     }}
-    .source {{ color: var(--ink-soft); }}
-    .time {{
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    .story-sep {{
+      opacity: 0.45;
+      flex-shrink: 0;
     }}
-    .row-title {{
+
+    .story-source {{
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--ink-3);
+    }}
+
+    .story-time {{
+      margin-left: auto;
+      padding-left: 8px;
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--ink-3);
+      flex-shrink: 0;
+    }}
+
+    .story-title {{
       margin: 0;
-      font-size: 14.5px;
+      font-size: 16px;
       font-weight: 600;
-      line-height: 1.45;
-    }}
-    .row-title a {{
+      line-height: 1.52;
+      letter-spacing: 0.005em;
       color: var(--ink);
-      text-decoration: none;
     }}
-    .row-title a:hover {{
-      color: var(--accent);
-    }}
-    .row-summary {{
-      margin: 5px 0 0;
-      font-size: 12.5px;
-      color: var(--ink-soft);
-      line-height: 1.55;
+
+    .story-summary {{
+      margin: 7px 0 0;
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: var(--ink-2);
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       overflow: hidden;
     }}
-    .feed-row.expanded .row-summary {{
-      -webkit-line-clamp: unset;
-    }}
-    .impact-line {{
-      margin-top: 6px;
+
+    .impact-pill {{
+      margin-top: 9px;
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--gold-soft);
+      color: var(--gold);
       font-size: 12px;
-      color: #fbbf24;
-      line-height: 1.45;
-    }}
-    .impact-line span {{ margin-right: 5px; }}
-    .row-arrow {{
-      color: var(--ink-dim);
-      text-decoration: none;
-      font-size: 13px;
-      padding-top: 2px;
-      text-align: right;
-      transition: color 0.12s ease;
-    }}
-    .feed-row:hover .row-arrow {{ color: var(--accent); }}
-    .empty-row {{
-      padding: 28px 20px;
-      text-align: center;
-      color: var(--ink-dim);
-      font-size: 13px;
+      line-height: 1.5;
     }}
 
-    /* Footer Status Strip */
-    .statusbar {{
+    .impact-dot {{
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--gold);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }}
+
+    .empty-state {{
+      padding: 42px 20px;
+      text-align: center;
+      font-size: 13.5px;
+      color: var(--ink-3);
+    }}
+
+    /* Footer */
+    .footer {{
+      margin-top: 18px;
+      padding: 0 18px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      gap: 8px;
-      padding: 9px 20px;
-      background: #090d14;
-      border-top: 1px solid var(--line);
+      gap: 6px;
       font-size: 11.5px;
-      color: var(--ink-dim);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
     }}
 
-    @media (max-width: 920px) {{
-      .page {{ padding: 0; }}
-      .cockpit {{ border-radius: 0; border-left: 0; border-right: 0; }}
-      .wings {{ grid-template-columns: 1fr; }}
-      .wing + .wing {{ border-left: 0; border-top: 1px solid var(--line); }}
-      .search-box {{ width: 100%; min-width: 0; }}
-      .hud, .controls, .brief-strip, .wing-head, .feed-row, .statusbar {{ padding-left: 14px; padding-right: 14px; }}
+    /* Native-Feel Bottom Sheet Reader (Mobile) / Glass Modal (Desktop) */
+    .sheet-backdrop {{
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: var(--backdrop);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+    }}
+
+    .sheet-backdrop.open {{
+      opacity: 1;
+      pointer-events: auto;
+    }}
+
+    .sheet {{
+      width: 100%;
+      max-width: 600px;
+      max-height: 84vh;
+      overflow-y: auto;
+      background: var(--sheet);
+      border-top: 1px solid var(--hairline-2);
+      border-radius: 22px 22px 0 0;
+      box-shadow: var(--shadow-sheet);
+      padding: 10px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+      transform: translateY(100%);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }}
+
+    .sheet-backdrop.open .sheet {{
+      transform: translateY(0);
+    }}
+
+    .sheet-handle {{
+      width: 38px;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--hairline-2);
+      margin: 0 auto 14px;
+    }}
+
+    .sheet-top {{
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }}
+
+    .sheet-tags {{
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }}
+
+    .sheet-pill {{
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--hairline);
+      color: var(--ink-2);
+    }}
+
+    .sheet-close {{
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      border: 1px solid var(--hairline);
+      background: var(--surface-2);
+      color: var(--ink-2);
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }}
+
+    .sheet-title {{
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.48;
+      color: var(--ink);
+    }}
+
+    .sheet-meta {{
+      margin-top: 10px;
+      font-size: 12.5px;
+      color: var(--ink-3);
+      font-variant-numeric: tabular-nums;
+    }}
+
+    .sheet-summary {{
+      margin: 16px 0 0;
+      font-size: 15px;
+      line-height: 1.75;
+      color: var(--ink-2);
+    }}
+
+    .sheet-impact {{
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 10px;
+      background: var(--gold-soft);
+      color: var(--gold);
+      font-size: 13.5px;
+      line-height: 1.6;
+      display: none;
+    }}
+
+    .sheet-impact.visible {{
+      display: block;
+    }}
+
+    .sheet-actions {{
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+    }}
+
+    .btn-primary {{
+      height: 46px;
+      border-radius: 12px;
+      background: var(--gold);
+      color: var(--gold-ink);
+      font-size: 14.5px;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: opacity 0.15s ease, transform 0.12s ease;
+    }}
+
+    .btn-primary:active {{
+      transform: scale(0.98);
+      opacity: 0.92;
+    }}
+
+    .btn-secondary {{
+      height: 46px;
+      padding: 0 16px;
+      border-radius: 12px;
+      border: 1px solid var(--hairline-2);
+      background: var(--surface-2);
+      color: var(--ink);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }}
+
+    /* Toast */
+    .toast {{
+      position: fixed;
+      left: 50%;
+      bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 16px);
+      background: var(--ink);
+      color: var(--bg);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 100;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }}
+
+    .toast.show {{
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }}
+
+    /* Desktop Upgrade (>= 920px): Executive Dual-Wing Cockpit */
+    @media (min-width: 920px) {{
+      .topbar-inner {{
+        padding: 12px 24px;
+      }}
+      .brand h1 {{
+        font-size: 18px;
+      }}
+      .control-bar {{
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }}
+      .segmented {{
+        grid-template-columns: repeat(3, auto);
+        flex-shrink: 0;
+      }}
+      .seg-btn {{
+        padding: 0 14px;
+      }}
+      .seg-btn.desktop-only {{
+        display: inline-flex;
+      }}
+      .chip-rail-wrap {{
+        margin: 0;
+        flex: 1;
+        min-width: 0;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }}
+      .wing-head {{
+        display: flex;
+      }}
+      .chip-rail {{
+        padding: 1px 0;
+        justify-content: flex-end;
+      }}
+      .telemetry {{
+        padding: 18px 24px 10px;
+      }}
+      .telemetry-card {{
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 14px 20px;
+      }}
+      .kpi-row {{
+        padding-bottom: 0;
+        border-bottom: 0;
+        gap: 24px;
+        flex-shrink: 0;
+      }}
+      .brief-note {{
+        margin: 0;
+        text-align: right;
+        max-width: 640px;
+      }}
+      .board-shell {{
+        padding: 8px 24px 0;
+      }}
+      .wings {{
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+      }}
+      .wings.single {{
+        grid-template-columns: minmax(0, 860px);
+        justify-content: center;
+      }}
+      .story {{
+        padding: 18px 20px;
+      }}
+      .story-title {{
+        font-size: 15.5px;
+      }}
+      .footer {{
+        padding: 0 24px;
+      }}
+      .sheet-backdrop {{
+        align-items: center;
+        padding: 24px;
+      }}
+      .sheet {{
+        border-radius: 20px;
+        border: 1px solid var(--hairline-2);
+        padding: 20px 26px 26px;
+        transform: translateY(18px) scale(0.98);
+      }}
+      .sheet-backdrop.open .sheet {{
+        transform: translateY(0) scale(1);
+      }}
+      .sheet-handle {{
+        display: none;
+      }}
     }}
   </style>
 </head>
 <body>
-  <div class="page">
-    <div class="cockpit">
-      <header class="hud">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="nav-row">
         <div class="brand">
-          <span class="pulse" aria-hidden="true"></span>
-          <h1>每日要闻驾驶舱</h1>
-          <span class="brand-sub">{_esc(date_label)} · {time_label} · 24H</span>
-        </div>
-        <div class="metrics">
-          <div class="metric"><span class="metric-label">总要闻</span><span class="metric-val">{brief.total_items}</span></div>
-          <span class="metric-divider"></span>
-          <div class="metric"><span class="metric-label">国内</span><span class="metric-val cn">{brief.domestic_count}</span></div>
-          <span class="metric-divider"></span>
-          <div class="metric"><span class="metric-label">国际</span><span class="metric-val intl">{brief.international_count}</span></div>
-          <span class="metric-divider"></span>
-          <div class="metric"><span class="metric-label">24H 抓取池</span><span class="metric-val">{brief.total_fetched}</span></div>
-        </div>
-      </header>
-
-      <div class="brief-strip">
-        <span class="brief-tag">态势导读</span>
-        <span>{_esc(brief.headline_summary)}</span>
-      </div>
-
-      <div class="controls">
-        <div class="control-group">
-          <div class="seg" role="tablist" aria-label="区域视图">
-            <button class="seg-btn active" data-region="all">双栏总览</button>
-            <button class="seg-btn" data-region="domestic">🇨🇳 国内</button>
-            <button class="seg-btn" data-region="international">🌐 国际</button>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div class="brand-text">
+            <h1>每日要闻驾驶舱</h1>
+            <span class="brand-date">{_esc(short_date)} · {time_label}</span>
           </div>
-          {"".join(cat_pills)}
         </div>
-        <input id="searchInput" class="search-box" type="search" placeholder="筛选关键词 / 媒体..." />
+        <div class="nav-actions">
+          <button id="searchToggle" class="icon-btn" type="button" aria-label="搜索新闻">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          </button>
+          <button id="themeToggle" class="icon-btn" type="button" aria-label="切换明暗主题">
+            <svg id="themeIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </button>
+        </div>
       </div>
 
-      <main id="wings" class="wings">
-        {"".join(wings_html)}
-      </main>
+      <div id="searchDrawer" class="search-drawer">
+        <div class="search-drawer-inner">
+          <div class="search-wrap">
+            <input id="searchInput" class="search-input" type="search" placeholder="搜索中文标题、关键词或媒体..." autocomplete="off" />
+            <button id="searchClear" class="search-clear" type="button" aria-label="清空搜索">×</button>
+          </div>
+        </div>
+      </div>
 
-      <footer class="statusbar">
-        <span>模式：{mode_label}</span>
-        <span>更新：{brief.generated_at.strftime("%Y-%m-%d %H:%M:%S")} · 每日 08:00 自动推送</span>
-      </footer>
+      <div class="control-bar">
+        <div class="segmented" role="tablist" aria-label="国内国际切换">
+          <button class="seg-btn desktop-only" data-region="all" type="button">双栏总览</button>
+          <button class="seg-btn" data-region="domestic" type="button">
+            <span class="seg-dot" style="background:var(--cn)"></span>国内消息
+            <span class="seg-count" data-seg-count="domestic">{brief.domestic_count}</span>
+          </button>
+          <button class="seg-btn" data-region="international" type="button">
+            <span class="seg-dot" style="background:var(--intl)"></span>国际消息
+            <span class="seg-count" data-seg-count="international">{brief.international_count}</span>
+          </button>
+        </div>
+
+        <div class="chip-rail-wrap">
+          <div class="chip-rail" role="tablist" aria-label="板块筛选">
+            {"".join(cat_chips)}
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="app">
+    <section class="telemetry" aria-label="今日态势概览">
+      <div class="telemetry-card">
+        <div class="kpi-row">
+          <div class="kpi">
+            <span class="kpi-val">{brief.total_fetched}</span>
+            <span class="kpi-label">24小时抓取池</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-val cn">{brief.domestic_count}</span>
+            <span class="kpi-label">国内精选</span>
+          </div>
+          <div class="kpi">
+            <span class="kpi-val intl">{brief.international_count}</span>
+            <span class="kpi-label">国际精选</span>
+          </div>
+        </div>
+        <p class="brief-note">{_esc(brief.headline_summary)}</p>
+      </div>
+    </section>
+
+    <main class="board-shell">
+      <div id="wings" class="wings">
+        {"".join(wings_html)}
+      </div>
+    </main>
+
+    <footer class="footer">
+      <span>模式：{mode_label} · 点击任意标题查看详情</span>
+      <span>更新：{brief.generated_at.strftime("%Y-%m-%d %H:%M")} · 每日 08:00 自动刷新</span>
+    </footer>
+  </div>
+
+  <!-- Bottom Sheet / Modal Reader -->
+  <div id="sheetBackdrop" class="sheet-backdrop" aria-hidden="true">
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-handle"></div>
+      <div class="sheet-top">
+        <div class="sheet-tags">
+          <span id="sheetRegion" class="sheet-pill"></span>
+          <span id="sheetCat" class="sheet-pill"></span>
+        </div>
+        <button id="sheetClose" class="sheet-close" type="button" aria-label="关闭">×</button>
+      </div>
+      <h2 id="sheetTitle" class="sheet-title"></h2>
+      <div id="sheetMeta" class="sheet-meta"></div>
+      <p id="sheetSummary" class="sheet-summary"></p>
+      <div id="sheetImpact" class="sheet-impact"></div>
+      <div class="sheet-actions">
+        <a id="sheetLink" class="btn-primary" href="#" target="_blank" rel="noopener noreferrer">阅读完整原文 ↗</a>
+        <button id="sheetCopy" class="btn-secondary" type="button">复制链接</button>
+      </div>
     </div>
   </div>
 
-  <script>
-    const state = {{ region: 'all', cat: 'all', q: '' }};
-    const wingsEl = document.getElementById('wings');
-    const wingSections = document.querySelectorAll('.wing');
-    const rows = document.querySelectorAll('.feed-row');
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    function applyFilters() {{
-      wingsEl.classList.toggle('single', state.region !== 'all');
-      wingSections.forEach(sec => {{
-        const reg = sec.dataset.region;
-        const hideWing = state.region !== 'all' && reg !== state.region;
-        sec.classList.toggle('hidden', hideWing);
+  <script id="cockpit-data" type="application/json">{reader_json}</script>
+  <script>
+    (function () {{
+      const DATA = JSON.parse(document.getElementById('cockpit-data').textContent || '{{}}');
+      const isDesktop = () => window.innerWidth >= 920;
+      const state = {{
+        region: isDesktop() ? 'all' : 'domestic',
+        cat: 'all',
+        q: '',
+        activeLink: ''
+      }};
+
+      const rootEl = document.documentElement;
+      const wingsEl = document.getElementById('wings');
+      const wingSections = Array.from(document.querySelectorAll('.wing'));
+      const stories = Array.from(document.querySelectorAll('.story'));
+      const segButtons = Array.from(document.querySelectorAll('.seg-btn'));
+      const chipButtons = Array.from(document.querySelectorAll('.chip'));
+      const searchToggle = document.getElementById('searchToggle');
+      const searchDrawer = document.getElementById('searchDrawer');
+      const searchInput = document.getElementById('searchInput');
+      const searchClear = document.getElementById('searchClear');
+      const themeToggle = document.getElementById('themeToggle');
+      const themeIcon = document.getElementById('themeIcon');
+      const backdrop = document.getElementById('sheetBackdrop');
+      const toastEl = document.getElementById('toast');
+
+      function showToast(msg) {{
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 1800);
+      }}
+
+      function setTheme(theme) {{
+        rootEl.setAttribute('data-theme', theme);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#f4f2ec' : '#080a0f');
+        themeIcon.innerHTML = theme === 'light'
+          ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+          : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+        try {{ localStorage.setItem('cockpit-theme', theme); }} catch (_) {{}}
+      }}
+
+      try {{
+        const savedTheme = localStorage.getItem('cockpit-theme');
+        if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
+      }} catch (_) {{}}
+
+      themeToggle.addEventListener('click', () => {{
+        const next = rootEl.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+        setTheme(next);
       }});
 
-      const counts = {{ domestic: 0, international: 0 }};
-      rows.forEach(row => {{
-        const matchCat =
-          state.cat === 'all' ||
-          (state.cat === 'priority' ? row.dataset.priority === '1' : row.dataset.cat === state.cat);
-        const matchQ = !state.q || (row.dataset.search || '').includes(state.q);
-        const visible = matchCat && matchQ;
-        row.classList.toggle('hidden', !visible);
-        if (visible && counts[row.dataset.region] !== undefined) {{
-          counts[row.dataset.region] += 1;
+      function syncRegionButtons() {{
+        segButtons.forEach(btn => {{
+          btn.classList.toggle('active', btn.dataset.region === state.region);
+        }});
+      }}
+
+      function applyFilters() {{
+        if (!isDesktop() && state.region === 'all') {{
+          state.region = 'domestic';
+        }}
+        syncRegionButtons();
+        wingsEl.classList.toggle('single', state.region !== 'all');
+        wingSections.forEach(sec => {{
+          const hide = state.region !== 'all' && sec.dataset.region !== state.region;
+          sec.classList.toggle('hidden', hide);
+        }});
+
+        const counts = {{ domestic: 0, international: 0 }};
+        stories.forEach(el => {{
+          const matchCat =
+            state.cat === 'all' ||
+            (state.cat === 'priority' ? el.dataset.priority === '1' : el.dataset.cat === state.cat);
+          const matchQ = !state.q || (el.dataset.search || '').includes(state.q);
+          const visible = matchCat && matchQ;
+          el.classList.toggle('hidden', !visible);
+          if (visible && counts[el.dataset.region] !== undefined) {{
+            counts[el.dataset.region] += 1;
+          }}
+        }});
+
+        ['domestic', 'international'].forEach(reg => {{
+          const wingEl = document.querySelector(`[data-wing-count="${{reg}}"]`);
+          const segEl = document.querySelector(`[data-seg-count="${{reg}}"]`);
+          if (wingEl) wingEl.textContent = counts[reg];
+          if (segEl) segEl.textContent = counts[reg];
+          const list = document.querySelector(`.wing[data-region="${{reg}}"] .story-list`);
+          if (!list) return;
+          let empty = list.querySelector('.empty-filter');
+          if (counts[reg] === 0) {{
+            if (!empty) {{
+              empty = document.createElement('div');
+              empty.className = 'empty-state empty-filter';
+              empty.textContent = '当前筛选条件下暂无要闻';
+              list.appendChild(empty);
+            }}
+          }} else if (empty) {{
+            empty.remove();
+          }}
+        }});
+      }}
+
+      segButtons.forEach(btn => {{
+        btn.addEventListener('click', () => {{
+          state.region = btn.dataset.region;
+          applyFilters();
+          if (!isDesktop()) window.scrollTo({{ top: 0, behavior: 'smooth' }});
+        }});
+      }});
+
+      chipButtons.forEach(btn => {{
+        btn.addEventListener('click', () => {{
+          chipButtons.forEach(c => c.classList.remove('active'));
+          btn.classList.add('active');
+          state.cat = btn.dataset.cat;
+          applyFilters();
+        }});
+      }});
+
+      searchToggle.addEventListener('click', () => {{
+        const open = searchDrawer.classList.toggle('open');
+        searchToggle.classList.toggle('active', open);
+        if (open) {{
+          setTimeout(() => searchInput.focus(), 160);
+        }} else if (state.q) {{
+          searchInput.value = '';
+          state.q = '';
+          searchClear.classList.remove('visible');
+          applyFilters();
         }}
       }});
 
-      document.querySelectorAll('[data-wing-count]').forEach(el => {{
-        const key = el.dataset.wingCount;
-        el.textContent = counts[key] ?? 0;
-      }});
-    }}
-
-    document.querySelectorAll('.seg-btn').forEach(btn => {{
-      btn.addEventListener('click', () => {{
-        document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.region = btn.dataset.region;
+      searchInput.addEventListener('input', e => {{
+        state.q = e.target.value.trim().toLowerCase();
+        searchClear.classList.toggle('visible', state.q.length > 0);
         applyFilters();
       }});
-    }});
 
-    document.querySelectorAll('.cat-btn').forEach(btn => {{
-      btn.addEventListener('click', () => {{
-        document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        state.cat = btn.dataset.cat;
+      searchClear.addEventListener('click', () => {{
+        searchInput.value = '';
+        state.q = '';
+        searchClear.classList.remove('visible');
         applyFilters();
+        searchInput.focus();
       }});
-    }});
 
-    document.getElementById('searchInput').addEventListener('input', e => {{
-      state.q = e.target.value.trim().toLowerCase();
+      function openReader(id) {{
+        const item = DATA[id];
+        if (!item) return;
+        state.activeLink = item.link;
+        document.getElementById('sheetRegion').textContent = item.regionLabel;
+        const catEl = document.getElementById('sheetCat');
+        catEl.textContent = item.catName;
+        catEl.style.color = item.catColor;
+        document.getElementById('sheetTitle').textContent = item.title;
+        document.getElementById('sheetMeta').textContent = `${{item.source}} · ${{item.time}}`;
+        document.getElementById('sheetSummary').textContent = item.summary || '点击下方按钮阅读完整报道。';
+        const impactEl = document.getElementById('sheetImpact');
+        if (item.impact) {{
+          impactEl.textContent = `看点：${{item.impact}}`;
+          impactEl.classList.add('visible');
+        }} else {{
+          impactEl.classList.remove('visible');
+        }}
+        document.getElementById('sheetLink').href = item.link;
+        backdrop.classList.add('open');
+        backdrop.setAttribute('aria-hidden', 'false');
+        document.body.style.overflow = 'hidden';
+      }}
+
+      function closeReader() {{
+        backdrop.classList.remove('open');
+        backdrop.setAttribute('aria-hidden', 'true');
+        document.body.style.overflow = '';
+      }}
+
+      stories.forEach(el => {{
+        el.addEventListener('click', () => openReader(el.dataset.id));
+        el.addEventListener('keydown', e => {{
+          if (e.key === 'Enter' || e.key === ' ') {{
+            e.preventDefault();
+            openReader(el.dataset.id);
+          }}
+        }});
+      }});
+
+      document.getElementById('sheetClose').addEventListener('click', closeReader);
+      backdrop.addEventListener('click', e => {{
+        if (e.target === backdrop) closeReader();
+      }});
+
+      document.getElementById('sheetCopy').addEventListener('click', async () => {{
+        if (!state.activeLink) return;
+        try {{
+          await navigator.clipboard.writeText(state.activeLink);
+          showToast('链接已复制');
+        }} catch (_) {{
+          showToast('请长按「阅读完整原文」复制链接');
+        }}
+      }});
+
+      document.addEventListener('keydown', e => {{
+        if (e.key === 'Escape') closeReader();
+        if (e.key === '/' && document.activeElement !== searchInput) {{
+          e.preventDefault();
+          searchDrawer.classList.add('open');
+          searchToggle.classList.add('active');
+          searchInput.focus();
+        }}
+      }});
+
+      window.addEventListener('resize', () => {{
+        if (isDesktop() && state.region !== 'all') return;
+        if (!isDesktop() && state.region === 'all') {{
+          state.region = 'domestic';
+          applyFilters();
+        }}
+      }});
+
       applyFilters();
-    }});
-
-    rows.forEach(row => {{
-      row.addEventListener('click', e => {{
-        if (e.target.tagName === 'A') return;
-        row.classList.toggle('expanded');
-      }});
-    }});
+    }})();
   </script>
 </body>
 </html>
 """
+
