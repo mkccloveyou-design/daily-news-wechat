@@ -1,0 +1,347 @@
+{
+  "settings": {
+    "window_hours": 24,
+    "max_items_per_category": 4,
+    "fetch_timeout_seconds": 12,
+    "max_workers": 16,
+    "timezone": "Asia/Shanghai"
+  },
+  "categories": [
+    {
+      "id": "world",
+      "name": "大事件·时政",
+      "emoji": "🌍",
+      "accent_color": "#38bdf8",
+      "priority": true,
+      "max_items": 4,
+      "description": "国内外重磅时政、外交、宏观政策与突发要闻",
+      "feeds": [
+        {
+          "name": "国内要闻聚合",
+          "url": "https://news.google.com/rss/headlines/section/topic/NATION?hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.35
+        },
+        {
+          "name": "中新网",
+          "url": "https://www.chinanews.com.cn/rss/scroll-news.xml",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.15
+        },
+        {
+          "name": "界面新闻",
+          "url": "https://a.jiemian.com/index.php?m=article&a=rss",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.2
+        },
+        {
+          "name": "BBC 中文",
+          "url": "https://feeds.bbci.co.uk/zhongwen/simp/rss.xml",
+          "lang": "zh",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "纽约时报中文网",
+          "url": "https://cn.nytimes.com/rss/",
+          "lang": "zh",
+          "region": "international",
+          "weight": 1.2
+        },
+        {
+          "name": "BBC World",
+          "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        },
+        {
+          "name": "The Guardian",
+          "url": "https://www.theguardian.com/world/rss",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.05
+        },
+        {
+          "name": "NPR World",
+          "url": "https://feeds.npr.org/1004/rss.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.0
+        }
+      ]
+    },
+    {
+      "id": "finance",
+      "name": "财经·金融",
+      "emoji": "💹",
+      "accent_color": "#f59e0b",
+      "priority": true,
+      "max_items": 4,
+      "description": "宏观经济、股市债市、央行货币与商业动态",
+      "feeds": [
+        {
+          "name": "国内财经聚合",
+          "url": "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.35
+        },
+        {
+          "name": "中新网财经",
+          "url": "https://www.chinanews.com.cn/rss/finance.xml",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.2
+        },
+        {
+          "name": "BBC Business",
+          "url": "https://feeds.bbci.co.uk/news/business/rss.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "WSJ Markets",
+          "url": "https://feeds.content.dowjones.io/public/rss/RSSMarketsMain",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.3
+        },
+        {
+          "name": "CNBC Markets",
+          "url": "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        }
+      ]
+    },
+    {
+      "id": "tech",
+      "name": "科技·AI",
+      "emoji": "🚀",
+      "accent_color": "#34d399",
+      "priority": true,
+      "max_items": 4,
+      "description": "人工智能、芯片半导体、互联网与前沿创新",
+      "feeds": [
+        {
+          "name": "36氪",
+          "url": "https://36kr.com/feed",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.25
+        },
+        {
+          "name": "量子位",
+          "url": "https://www.qbitai.com/feed",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.25
+        },
+        {
+          "name": "IT之家",
+          "url": "https://www.ithome.com/rss/",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.15
+        },
+        {
+          "name": "爱范儿",
+          "url": "https://www.ifanr.com/feed",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.0
+        },
+        {
+          "name": "TechCrunch",
+          "url": "https://techcrunch.com/feed/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "The Verge",
+          "url": "https://www.theverge.com/rss/index.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        },
+        {
+          "name": "MIT科技评论",
+          "url": "https://www.technologyreview.com/feed/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "Hacker News",
+          "url": "https://hnrss.org/frontpage",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.05
+        }
+      ]
+    },
+    {
+      "id": "military",
+      "name": "军事·防务",
+      "emoji": "🛡️",
+      "accent_color": "#a78bfa",
+      "priority": true,
+      "max_items": 4,
+      "description": "国防军工、地缘安全、热点冲突与战略态势",
+      "feeds": [
+        {
+          "name": "国内军事防务",
+          "url": "https://news.google.com/rss/search?q=%E4%B8%AD%E5%9B%BD+%E5%86%9B%E4%BA%8B+OR+%E5%9B%BD%E9%98%B2+OR+%E5%86%9B%E5%B7%A5+OR+%E6%BC%94%E4%B9%A0+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.3
+        },
+        {
+          "name": "Defense News",
+          "url": "https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.3
+        },
+        {
+          "name": "Breaking Defense",
+          "url": "https://breakingdefense.com/feed/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "The War Zone",
+          "url": "https://www.twz.com/feed",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.2
+        },
+        {
+          "name": "Defense One",
+          "url": "https://www.defenseone.com/rss/all/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        }
+      ]
+    },
+    {
+      "id": "medical",
+      "name": "医疗·生物",
+      "emoji": "🧬",
+      "accent_color": "#fb7185",
+      "priority": false,
+      "max_items": 2,
+      "description": "生物医药、临床突破、公共卫生与健康政策",
+      "feeds": [
+        {
+          "name": "国内医疗健康",
+          "url": "https://news.google.com/rss/headlines/section/topic/HEALTH?hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.35
+        },
+        {
+          "name": "STAT News",
+          "url": "https://www.statnews.com/feed/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.3
+        },
+        {
+          "name": "BBC Health",
+          "url": "https://feeds.bbci.co.uk/news/health/rss.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.2
+        },
+        {
+          "name": "Nature Medicine",
+          "url": "https://www.nature.com/nm.rss",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.3
+        },
+        {
+          "name": "WHO News",
+          "url": "https://www.who.int/rss-feeds/news-english.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        }
+      ]
+    },
+    {
+      "id": "energy",
+      "name": "能源·产业",
+      "emoji": "⚡",
+      "accent_color": "#2dd4bf",
+      "priority": false,
+      "max_items": 2,
+      "description": "新能源、油气大宗、高端制造与供应链转型",
+      "feeds": [
+        {
+          "name": "国内能源产业",
+          "url": "https://news.google.com/rss/search?q=%E5%85%89%E4%BC%8F+OR+%E5%82%A8%E8%83%BD+OR+%E9%94%82%E7%94%B5+OR+%E6%B2%B9%E4%BB%B7+OR+%E7%94%B5%E7%BD%91+OR+%E6%96%B0%E8%83%BD%E6%BA%90%E6%B1%BD%E8%BD%A6+when:2d&hl=zh-CN&gl=CN&ceid=CN:zh-Hans",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.25
+        },
+        {
+          "name": "OilPrice",
+          "url": "https://oilprice.com/rss/main",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.25
+        },
+        {
+          "name": "CleanTechnica",
+          "url": "https://cleantechnica.com/feed/",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        }
+      ]
+    },
+    {
+      "id": "society",
+      "name": "社会·民生",
+      "emoji": "🏛️",
+      "accent_color": "#94a3b8",
+      "priority": false,
+      "max_items": 2,
+      "description": "民生热点、气候环境、教育文化与社会动态",
+      "feeds": [
+        {
+          "name": "中新网社会",
+          "url": "https://www.chinanews.com.cn/rss/society.xml",
+          "lang": "zh",
+          "region": "domestic",
+          "weight": 1.2
+        },
+        {
+          "name": "BBC Science/Env",
+          "url": "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.15
+        },
+        {
+          "name": "The Guardian Society",
+          "url": "https://www.theguardian.com/society/rss",
+          "lang": "en",
+          "region": "international",
+          "weight": 1.1
+        }
+      ]
+    }
+  ]
+}

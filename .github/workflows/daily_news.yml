@@ -1,0 +1,88 @@
+name: Daily News Cockpit & WeChat Push (08:00 BJT)
+
+on:
+  schedule:
+    # UTC 23:55 = 北京时间次日 07:55（留出抓取与汉化/摘要时间，约 08:00 准时更新看板并推送微信）
+    - cron: "55 23 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "仅更新网页看板，暂不推送微信（true/false）"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "daily-news-pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run daily news cockpit collector and WeChat pusher
+        env:
+          TZ: Asia/Shanghai
+          AUTO_TRANSLATE: "true"
+          PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+          PUSHPLUS_TOPIC: ${{ secrets.PUSHPLUS_TOPIC }}
+          WECOM_WEBHOOK_URL: ${{ secrets.WECOM_WEBHOOK_URL }}
+          SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ vars.LLM_BASE_URL || 'https://api.deepseek.com/v1' }}
+          LLM_MODEL: ${{ vars.LLM_MODEL || 'deepseek-chat' }}
+          DASHBOARD_PUBLIC_URL: ${{ vars.DASHBOARD_PUBLIC_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+        run: |
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python3 main.py --dry-run
+          else
+            python3 main.py
+          fi
+
+      - name: Prepare GitHub Pages bundle
+        run: |
+          mkdir -p site/data
+          cp output/latest.html site/index.html
+          cp output/latest_wechat_card.html site/wechat.html
+          cp data/*.json site/data/
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: Upload daily archive artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-news-cockpit-archive
+          path: |
+            output/
+            data/
+          retention-days: 30
+
+  deploy-pages:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy cockpit to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
