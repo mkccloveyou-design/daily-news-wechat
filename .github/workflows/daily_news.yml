@@ -2,8 +2,8 @@ name: Daily News Cockpit & WeChat Push (08:00 BJT)
 
 on:
   schedule:
-    # UTC 23:55 = 北京时间次日 07:55（留出抓取与汉化/摘要时间，约 08:00 准时更新看板并推送微信）
-    - cron: "55 23 * * *"
+    # 错峰兜底：UTC 00:15 = 北京时间 08:15（若 08:00 主调度已成功发布当日简报，则自动跳过不重复推送）
+    - cron: "15 0 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -24,16 +24,35 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      skipped: ${{ steps.guard.outputs.skipped }}
     steps:
+      - name: Skip backup schedule if today's edition is already published
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            TODAY=$(TZ=Asia/Shanghai date +%Y-%m-%d)
+            CHECK_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/${TODAY}.json"
+            if curl -sfI "$CHECK_URL" >/dev/null 2>&1; then
+              echo "Today's edition ($TODAY) already published at 08:00 BJT. Skipping duplicate backup push."
+              echo "skipped=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          echo "skipped=false" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
+        if: steps.guard.outputs.skipped != 'true'
         uses: actions/checkout@v4
 
       - name: Set up Python 3.12
+        if: steps.guard.outputs.skipped != 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Run daily news cockpit collector and WeChat pusher
+        if: steps.guard.outputs.skipped != 'true'
         env:
           TZ: Asia/Shanghai
           AUTO_TRANSLATE: "true"
@@ -53,6 +72,7 @@ jobs:
           fi
 
       - name: Prepare GitHub Pages bundle
+        if: steps.guard.outputs.skipped != 'true'
         run: |
           mkdir -p site/data
           cp output/latest.html site/index.html
@@ -60,14 +80,17 @@ jobs:
           cp data/*.json site/data/
 
       - name: Configure GitHub Pages
+        if: steps.guard.outputs.skipped != 'true'
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
+        if: steps.guard.outputs.skipped != 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
 
       - name: Upload daily archive artifact
+        if: steps.guard.outputs.skipped != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: daily-news-cockpit-archive
@@ -78,6 +101,7 @@ jobs:
 
   deploy-pages:
     needs: build-and-push
+    if: needs.build-and-push.outputs.skipped != 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
